@@ -1,0 +1,487 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum UserType {
+  INDIVIDUAL
+  CORPORATE
+  ADMIN
+}
+
+enum CorporateTier {
+  ASSOCIATE
+  REGULAR
+  SILVER
+  GOLD
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum VisaType {
+  E9
+  E7
+  H2
+  F2
+  F4
+  F5
+  F6
+  D10
+  OTHER
+}
+
+enum JobPostingStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  EXPIRED
+}
+
+enum ApplicationStatus {
+  PENDING
+  REVIEWED
+  ACCEPTED
+  REJECTED
+  INTERVIEW
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum PaymentType {
+  MEMBERSHIP
+  COUPON_POSTING
+  COUPON_SEEKING
+  CREDIT_PURCHASE
+}
+
+enum CouponType {
+  JOB_POSTING_30
+  JOB_POSTING_60
+  JOB_SEEKING_30
+  JOB_SEEKING_60
+}
+
+enum CouponStatus {
+  ACTIVE
+  USED
+  EXPIRED
+}
+
+// ============================================
+// USER & AUTH
+// ============================================
+
+model User {
+  id           Int      @id @default(autoincrement())
+  phone        String   @unique @db.VarChar(20)
+  name         String   @db.VarChar(100)
+  userType     UserType @default(INDIVIDUAL)
+  otpPin       String?  @db.VarChar(255)
+  isActive     Boolean  @default(true)
+  isVerified   Boolean  @default(false)
+  profileImage String?  @db.VarChar(500)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  lastLoginAt  DateTime?
+
+  sessions          Session[]
+  smsVerifications  SmsVerification[]
+  individualProfile IndividualProfile?
+  corporateProfile  CorporateProfile?
+  jobPostings       JobPosting[]
+  applications      Application[]
+  payments          Payment[]
+  coupons           Coupon[]
+  creditAccount     CreditAccount?
+  bookmarks         Bookmark[]
+  resumeViews       ResumeView[]
+  notifications     Notification[]
+
+  @@index([phone])
+  @@index([userType])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model SmsVerification {
+  id        Int      @id @default(autoincrement())
+  phone     String   @db.VarChar(20)
+  code      String   @db.VarChar(6)
+  expiresAt DateTime
+  verified  Boolean  @default(false)
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+  userId    Int?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([phone, code])
+  @@index([expiresAt])
+}
+
+// ============================================
+// PROFILES
+// ============================================
+
+model IndividualProfile {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @unique
+  nationality    String?   @db.VarChar(50)
+  gender         Gender?
+  birthDate      DateTime? @db.Date
+  visaType       VisaType?
+  visaExpiry     DateTime? @db.Date
+  address        String?   @db.VarChar(500)
+  email          String?   @db.VarChar(255)
+  education      String?   @db.Text
+  experience     String?   @db.Text
+  skills         String?   @db.Text
+  certifications String?   @db.Text
+  introduction   String?   @db.Text
+  desiredSalary  Int?
+  desiredRegion  String?   @db.VarChar(255)
+  desiredJobType String?   @db.VarChar(255)
+  availableDate  DateTime? @db.Date
+  koreanLevel    String?   @db.VarChar(50)
+
+  isResumeComplete Boolean   @default(false)
+  isSeekingActive  Boolean   @default(false)
+  seekingExpiresAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attachments ProfileAttachment[]
+
+  @@index([visaType])
+  @@index([desiredRegion])
+  @@index([isSeekingActive])
+}
+
+model ProfileAttachment {
+  id                  Int    @id @default(autoincrement())
+  individualProfileId Int
+  type                String @db.VarChar(50)
+  fileName            String @db.VarChar(255)
+  fileUrl             String @db.VarChar(500)
+  fileSize            Int
+  mimeType            String @db.VarChar(100)
+  createdAt           DateTime @default(now())
+
+  profile IndividualProfile @relation(fields: [individualProfileId], references: [id], onDelete: Cascade)
+
+  @@index([individualProfileId])
+}
+
+model CorporateProfile {
+  id                 Int           @id @default(autoincrement())
+  userId             Int           @unique
+  tier               CorporateTier @default(ASSOCIATE)
+  companyName        String        @db.VarChar(200)
+  businessNumber     String        @db.VarChar(20)
+  representativeName String?       @db.VarChar(100)
+  industry           String?       @db.VarChar(100)
+  employeeCount      Int?
+  address            String?       @db.VarChar(500)
+  detailAddress      String?       @db.VarChar(500)
+  phone              String?       @db.VarChar(20)
+  email              String?       @db.VarChar(255)
+  website            String?       @db.VarChar(500)
+  description        String?       @db.Text
+  logoUrl            String?       @db.VarChar(500)
+
+  isProfileComplete Boolean   @default(false)
+  membershipExpiry  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessDocuments BusinessDocument[]
+
+  @@index([tier])
+  @@index([companyName])
+}
+
+model BusinessDocument {
+  id                 Int      @id @default(autoincrement())
+  corporateProfileId Int
+  type               String   @db.VarChar(50)
+  fileName           String   @db.VarChar(255)
+  fileUrl            String   @db.VarChar(500)
+  createdAt          DateTime @default(now())
+
+  profile CorporateProfile @relation(fields: [corporateProfileId], references: [id], onDelete: Cascade)
+
+  @@index([corporateProfileId])
+}
+
+// ============================================
+// JOB POSTING & APPLICATION
+// ============================================
+
+model JobPosting {
+  id            Int              @id @default(autoincrement())
+  userId        Int
+  title         String           @db.VarChar(200)
+  description   String           @db.Text
+  requirements  String?          @db.Text
+  benefits      String?          @db.Text
+  region        String           @db.VarChar(100)
+  detailAddress String?          @db.VarChar(500)
+  jobType       String           @db.VarChar(100)
+  jobCategory   String?          @db.VarChar(100)
+  visaTypes     String           @db.VarChar(255)
+  salaryMin     Int?
+  salaryMax     Int?
+  salaryType    String?          @db.VarChar(20)
+  workingHours  String?          @db.VarChar(100)
+  workingDays   String?          @db.VarChar(100)
+  dormitory     Boolean          @default(false)
+  meals         Boolean          @default(false)
+  insurance     Boolean          @default(false)
+  status        JobPostingStatus @default(DRAFT)
+  isRecommended Boolean          @default(false)
+  viewCount     Int              @default(0)
+  expiresAt     DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applications Application[]
+  bookmarks    Bookmark[]
+
+  @@index([status, region])
+  @@index([status, jobType])
+  @@index([status, createdAt])
+  @@index([userId])
+  @@index([isRecommended])
+}
+
+model Application {
+  id            Int               @id @default(autoincrement())
+  jobPostingId  Int
+  userId        Int
+  status        ApplicationStatus @default(PENDING)
+  coverLetter   String?           @db.Text
+  interviewDate DateTime?
+  interviewNote String?           @db.Text
+  rejectReason  String?           @db.Text
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  jobPosting JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([jobPostingId, userId])
+  @@index([userId])
+  @@index([status])
+}
+
+model Bookmark {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  jobPostingId Int
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobPosting JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobPostingId])
+}
+
+model ResumeView {
+  id              Int      @id @default(autoincrement())
+  viewerUserId    Int
+  viewedProfileId Int
+  creditUsed      Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  viewer User @relation(fields: [viewerUserId], references: [id], onDelete: Cascade)
+
+  @@index([viewerUserId])
+  @@index([viewedProfileId])
+}
+
+// ============================================
+// PAYMENT & CREDIT
+// ============================================
+
+model Payment {
+  id          Int           @id @default(autoincrement())
+  userId      Int
+  paymentType PaymentType
+  amount      Int
+  status      PaymentStatus @default(PENDING)
+  orderId     String        @unique @db.VarChar(100)
+  paymentKey  String?       @db.VarChar(200)
+  method      String?       @db.VarChar(50)
+  cardCompany String?       @db.VarChar(50)
+  cardNumber  String?       @db.VarChar(30)
+  receiptUrl  String?       @db.VarChar(500)
+  description String?       @db.VarChar(255)
+  metadata    Json?
+  failReason  String?       @db.Text
+  paidAt      DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([orderId])
+  @@index([status])
+  @@index([paymentType])
+}
+
+model CreditAccount {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @unique
+  balance   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions CreditTransaction[]
+}
+
+model CreditTransaction {
+  id              Int      @id @default(autoincrement())
+  creditAccountId Int
+  amount          Int
+  type            String   @db.VarChar(50)
+  description     String?  @db.VarChar(255)
+  referenceId     String?  @db.VarChar(100)
+  createdAt       DateTime @default(now())
+
+  creditAccount CreditAccount @relation(fields: [creditAccountId], references: [id], onDelete: Cascade)
+
+  @@index([creditAccountId])
+  @@index([createdAt])
+}
+
+model Coupon {
+  id          Int          @id @default(autoincrement())
+  userId      Int
+  type        CouponType
+  status      CouponStatus @default(ACTIVE)
+  activatedAt DateTime?
+  expiresAt   DateTime?
+  paymentId   Int?
+  createdAt   DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([expiresAt])
+}
+
+// ============================================
+// NOTIFICATION
+// ============================================
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  title     String   @db.VarChar(200)
+  message   String   @db.Text
+  type      String   @db.VarChar(50)
+  isRead    Boolean  @default(false)
+  link      String?  @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+// ============================================
+// ADMIN & CONTENT
+// ============================================
+
+model SiteConfig {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique @db.VarChar(100)
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model VisaInfoPage {
+  id          Int      @id @default(autoincrement())
+  slug        String   @unique @db.VarChar(100)
+  titleKo     String   @db.VarChar(200)
+  titleEn     String   @db.VarChar(200)
+  contentKo   String   @db.LongText
+  contentEn   String   @db.LongText
+  sortOrder   Int      @default(0)
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([slug])
+  @@index([isPublished, sortOrder])
+}
+
+model PricingPlan {
+  id          Int            @id @default(autoincrement())
+  name        String         @db.VarChar(100)
+  nameKo      String         @db.VarChar(100)
+  tier        CorporateTier?
+  type        String         @db.VarChar(50)
+  price       Int
+  duration    Int?
+  credits     Int?
+  description String?        @db.Text
+  isActive    Boolean        @default(true)
+  sortOrder   Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([type, isActive])
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  action    String   @db.VarChar(100)
+  entity    String   @db.VarChar(100)
+  entityId  Int?
+  details   Json?
+  ipAddress String?  @db.VarChar(45)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
